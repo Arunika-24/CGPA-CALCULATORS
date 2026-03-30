@@ -1,0 +1,254 @@
+// ============================================================
+// TASK 1: CGPA CALCULATOR
+// Description: Computes semester GPA and overall CGPA
+//              using OOP, file handling, and menu-driven UI
+// ============================================================
+
+#include <iostream>
+#include <fstream>
+#include <vector>
+#include <string>
+#include <iomanip>
+#include <sstream>
+using namespace std;
+
+// -------------------------------------------------------
+// CLASS: Course
+// Represents a single course with name, grade, credits
+// -------------------------------------------------------
+class Course {
+public:
+    string name;
+    float  gradePoints;  // e.g. A=4.0, B=3.0 ...
+    int    creditHours;
+
+    Course(string n, float gp, int ch)
+        : name(n), gradePoints(gp), creditHours(ch) {}
+
+    // Returns weighted grade points for this course
+    float weightedPoints() const {
+        return gradePoints * creditHours;
+    }
+
+    // Serialize to a single CSV line
+    string toCSV() const {
+        return name + "," + to_string(gradePoints) + "," + to_string(creditHours);
+    }
+};
+
+// -------------------------------------------------------
+// CLASS: Semester
+// Holds a list of courses and computes GPA
+// -------------------------------------------------------
+class Semester {
+public:
+    string         semesterName;
+    vector<Course> courses;
+
+    Semester(string name) : semesterName(name) {}
+
+    void addCourse(const Course& c) {
+        courses.push_back(c);
+    }
+
+    // Compute GPA = sum(grade*credits) / sum(credits)
+    float computeGPA() const {
+        float totalWeighted = 0;
+        int   totalCredits  = 0;
+        for (const auto& c : courses) {
+            totalWeighted += c.weightedPoints();
+            totalCredits  += c.creditHours;
+        }
+        return (totalCredits == 0) ? 0.0f : totalWeighted / totalCredits;
+    }
+
+    int totalCredits() const {
+        int total = 0;
+        for (const auto& c : courses) total += c.creditHours;
+        return total;
+    }
+
+    float totalWeightedPoints() const {
+        float total = 0;
+        for (const auto& c : courses) total += c.weightedPoints();
+        return total;
+    }
+};
+
+// -------------------------------------------------------
+// CLASS: Student
+// Manages multiple semesters and computes CGPA
+// -------------------------------------------------------
+class Student {
+public:
+    string           studentName;
+    vector<Semester> semesters;
+
+    Student(string name) : studentName(name) {}
+
+    void addSemester(const Semester& s) {
+        semesters.push_back(s);
+    }
+
+    // CGPA = sum of all weighted points / sum of all credits
+    float computeCGPA() const {
+        float totalWeighted = 0;
+        int   totalCredits  = 0;
+        for (const auto& s : semesters) {
+            totalWeighted += s.totalWeightedPoints();
+            totalCredits  += s.totalCredits();
+        }
+        return (totalCredits == 0) ? 0.0f : totalWeighted / totalCredits;
+    }
+
+    // Save all data to file
+    void saveToFile() const {
+        ofstream file(studentName + "_cgpa.txt");
+        if (!file) { cout << "Error saving file.\n"; return; }
+        file << studentName << "\n";
+        file << semesters.size() << "\n";
+        for (const auto& s : semesters) {
+            file << s.semesterName << "\n";
+            file << s.courses.size() << "\n";
+            for (const auto& c : s.courses)
+                file << c.toCSV() << "\n";
+        }
+        cout << "Data saved to " << studentName << "_cgpa.txt\n";
+    }
+
+    // Load data from file
+    void loadFromFile() {
+        ifstream file(studentName + "_cgpa.txt");
+        if (!file) { cout << "No saved data found.\n"; return; }
+        string name; getline(file, name);
+        int semCount; file >> semCount; file.ignore();
+        semesters.clear();
+        for (int i = 0; i < semCount; i++) {
+            string semName; getline(file, semName);
+            Semester sem(semName);
+            int courseCount; file >> courseCount; file.ignore();
+            for (int j = 0; j < courseCount; j++) {
+                string line; getline(file, line);
+                stringstream ss(line);
+                string cName; float gp; int ch;
+                getline(ss, cName, ',');
+                ss >> gp; ss.ignore(); ss >> ch;
+                sem.addCourse(Course(cName, gp, ch));
+            }
+            semesters.push_back(sem);
+        }
+        cout << "Data loaded successfully.\n";
+    }
+};
+
+// -------------------------------------------------------
+// HELPER: Convert letter grade to grade points
+// -------------------------------------------------------
+float gradeToPoints(const string& grade) {
+    if (grade == "A+" || grade == "A")  return 4.0f;
+    if (grade == "A-")                  return 3.7f;
+    if (grade == "B+")                  return 3.3f;
+    if (grade == "B")                   return 3.0f;
+    if (grade == "B-")                  return 2.7f;
+    if (grade == "C+")                  return 2.3f;
+    if (grade == "C")                   return 2.0f;
+    if (grade == "C-")                  return 1.7f;
+    if (grade == "D")                   return 1.0f;
+    if (grade == "F")                   return 0.0f;
+    return -1.0f; // Invalid
+}
+
+// -------------------------------------------------------
+// FUNCTION: Display all results for a student
+// -------------------------------------------------------
+void displayResults(const Student& student) {
+    cout << "\n========================================\n";
+    cout << "  Student: " << student.studentName << "\n";
+    cout << "========================================\n";
+    for (const auto& s : student.semesters) {
+        cout << "\nSemester: " << s.semesterName << "\n";
+        cout << left << setw(25) << "Course"
+             << setw(12) << "Grade Pts"
+             << setw(10) << "Credits"
+             << setw(15) << "Weighted Pts\n";
+        cout << string(60, '-') << "\n";
+        for (const auto& c : s.courses) {
+            cout << left << setw(25) << c.name
+                 << setw(12) << fixed << setprecision(2) << c.gradePoints
+                 << setw(10) << c.creditHours
+                 << setw(15) << c.weightedPoints() << "\n";
+        }
+        cout << "  Semester GPA : " << fixed << setprecision(2) << s.computeGPA() << "\n";
+    }
+    cout << "\n>>> Overall CGPA: " << fixed << setprecision(2) << student.computeCGPA() << " <<<\n";
+    cout << "========================================\n";
+}
+
+// -------------------------------------------------------
+// FUNCTION: Add a new semester interactively
+// -------------------------------------------------------
+void addSemester(Student& student) {
+    string semName;
+    cout << "Enter semester name (e.g. Semester 1): ";
+    cin.ignore(); getline(cin, semName);
+    Semester sem(semName);
+
+    int n;
+    cout << "How many courses? ";
+    cin >> n;
+    cin.ignore();
+
+    for (int i = 0; i < n; i++) {
+        string cName, grade;
+        int    credits;
+        cout << "\nCourse " << (i+1) << " name: ";
+        getline(cin, cName);
+        cout << "Grade (A+/A/A-/B+/B/B-/C+/C/C-/D/F): ";
+        cin >> grade;
+        float gp = gradeToPoints(grade);
+        while (gp < 0) {
+            cout << "Invalid grade. Try again: ";
+            cin >> grade;
+            gp = gradeToPoints(grade);
+        }
+        cout << "Credit hours: ";
+        cin >> credits;
+        cin.ignore();
+        sem.addCourse(Course(cName, gp, credits));
+    }
+    student.addSemester(sem);
+    cout << "Semester added!\n";
+}
+
+// -------------------------------------------------------
+// MAIN: Menu-driven entry point
+// -------------------------------------------------------
+int main() {
+    cout << "=== CGPA Calculator ===\n";
+    cout << "Enter your name: ";
+    string name; getline(cin, name);
+    Student student(name);
+
+    int choice;
+    do {
+        cout << "\n--- MENU ---\n";
+        cout << "1. Add Semester\n";
+        cout << "2. View Results & CGPA\n";
+        cout << "3. Save Data\n";
+        cout << "4. Load Data\n";
+        cout << "0. Exit\n";
+        cout << "Choice: ";
+        cin >> choice;
+
+        switch (choice) {
+            case 1: addSemester(student);       break;
+            case 2: displayResults(student);    break;
+            case 3: student.saveToFile();        break;
+            case 4: student.loadFromFile();      break;
+            case 0: cout << "Goodbye!\n";        break;
+            default: cout << "Invalid option.\n";
+        }
+    } while (choice != 0);
+
+    return 0;
+}
